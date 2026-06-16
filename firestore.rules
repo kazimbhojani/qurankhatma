@@ -1,18 +1,39 @@
-rules_version='2'
+rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      // This rule allows anyone with your database reference to view, edit,
-      // and delete all data in your database. It is useful for getting
-      // started, but it is configured to expire after 30 days because it
-      // leaves your app open to attackers. At that time, all client
-      // requests to your database will be denied.
-      //
-      // Make sure to write security rules for your app before that time, or
-      // else all client requests to your database will be denied until you
-      // update your rules.
-      allow read, write: if request.time < timestamp.date(2026, 4, 22);
+
+    // Cloud khatma boards. Reads happen client-side (live board + organizer
+    // dashboard) for any signed-in user (anonymous sessions included, since the
+    // app auto-signs-in anonymously). All creates/deletes and juz mutations go
+    // through Admin-SDK server routes, which bypass these rules — so the client
+    // is denied those paths here.
+    match /khatmas/{khatmaId} {
+      allow read: if request.auth != null;
+
+      // Only the owner may edit a khatma directly from the client, and only the
+      // descriptive metadata (everything else is server-managed). Creating and
+      // deleting khatmas is server-only.
+      allow create, delete: if false;
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.ownerUid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['description', 'targetDate', 'updatedAt']);
+
+      // Juz parts: read-only for clients. Claim/complete/release/undo all run
+      // through the authenticated /api/khatmas/[id]/juz route (Admin SDK).
+      match /juz/{juzId} {
+        allow read: if request.auth != null;
+        allow write: if false;
+      }
+    }
+
+    // User profile docs are written server-side during draft promotion.
+    // A user may read only their own profile; clients never write directly.
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
     }
   }
 }
