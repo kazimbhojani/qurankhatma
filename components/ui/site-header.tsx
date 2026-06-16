@@ -40,6 +40,8 @@ export function SiteHeader() {
         <div className="hidden items-center gap-6 md:flex">
           <nav className="flex items-center gap-6 text-sm font-medium">
             <Link href="/" className="text-muted transition-colors hover:text-[var(--accent)]">Home</Link>
+            <Link href="/how-it-works" className="text-muted transition-colors hover:text-[var(--accent)]">How it works</Link>
+            <Link href="/about" className="text-muted transition-colors hover:text-[var(--accent)]">About</Link>
             {isOrganizer && (
               <Link href="/dashboard" className="text-muted transition-colors hover:text-[var(--accent)]">Dashboard</Link>
             )}

@@ -39,12 +39,11 @@ export default function DashboardPage() {
   const isOrganizer = sessionState === 'organizer';
   const displayName = user?.displayName || user?.email || 'Guest';
 
-  // Redirect unauthenticated users after auth is ready
-  useEffect(() => {
-    if (ready && !isOrganizer) {
-      // Allow guest access but show limited view
-    }
-  }, [ready, isOrganizer]);
+  const handleDeleteLocalDraft = (id: string) => {
+    if (!store) return;
+    store.deleteDraft(id);
+    setLocalDrafts(store.listDrafts());
+  };
 
   return (
     <>
@@ -87,7 +86,12 @@ export default function DashboardPage() {
             </Panel>
           </motion.section>
 
-          <DashboardView localDrafts={localDrafts} cloudKhatmas={cloudKhatmas} isOrganizer={isOrganizer} />
+          <DashboardView
+            localDrafts={localDrafts}
+            cloudKhatmas={cloudKhatmas}
+            isOrganizer={isOrganizer}
+            onDeleteLocalDraft={handleDeleteLocalDraft}
+          />
         </div>
       </main>
       <SiteFooter />

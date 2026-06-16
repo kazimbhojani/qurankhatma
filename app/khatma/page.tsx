@@ -1,47 +1,52 @@
-'use client';
+import type { Metadata } from 'next';
+import { KhatmaRoute } from '@/components/khatma/khatma-route';
+import { getAdminDb } from '@/lib/firebase/admin';
 
-import { useSearchParams } from 'next/navigation';
-import { CloudKhatmaPage } from '@/components/khatma/cloud-khatma-page';
-import { SiteHeader } from '@/components/ui/site-header';
-import { SiteFooter } from '@/components/ui/site-footer';
-import { Panel } from '@/components/ui/panel';
-import { Suspense } from 'react';
+const SITE_NAME = 'Quran Khatma';
 
-function KhatmaContent() {
-  const searchParams = useSearchParams();
-  const id = searchParams.get('id');
-
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string }>;
+}): Promise<Metadata> {
+  const { id } = await searchParams;
   if (!id) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 pt-20 md:px-6">
-        <Panel>
-          <h1 className="font-[var(--font-heading)] text-5xl">No Khatma ID provided</h1>
-          <p className="mt-3 text-muted">Please check the link and try again.</p>
-        </Panel>
-      </div>
-    );
+    return { title: SITE_NAME };
   }
 
-  return <CloudKhatmaPage id={id} />;
+  try {
+    const snapshot = await getAdminDb().collection('khatmas').doc(id).get();
+    if (!snapshot.exists) {
+      return { title: `Khatma not found · ${SITE_NAME}` };
+    }
+
+    const data = snapshot.data() as { deceasedName?: string; description?: string };
+    const name = data.deceasedName?.trim() || 'A shared khatma';
+    const title = `${name} · ${SITE_NAME}`;
+    const description =
+      data.description?.trim() ||
+      `Join this Quran khatma in remembrance of ${name} and help complete all 30 juz together.`;
+
+    return {
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        siteName: SITE_NAME,
+        type: 'website',
+      },
+      twitter: {
+        card: 'summary',
+        title,
+        description,
+      },
+    };
+  } catch {
+    return { title: SITE_NAME };
+  }
 }
 
 export default function KhatmaPage() {
-  return (
-    <>
-      <Suspense fallback={
-        <main className="page-shell pb-0">
-          <SiteHeader />
-          <div className="mx-auto max-w-3xl px-4 md:px-6">
-            <Panel className="space-y-3">
-              <div className="skeleton h-8 w-2/3" />
-              <div className="skeleton h-5 w-full" />
-            </Panel>
-          </div>
-          <SiteFooter />
-        </main>
-      }>
-        <KhatmaContent />
-      </Suspense>
-    </>
-  );
+  return <KhatmaRoute />;
 }

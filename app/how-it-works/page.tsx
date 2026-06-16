@@ -23,8 +23,8 @@ export default function HowItWorksPage() {
       color: 'bg-gold/10 text-[var(--gold)]'
     },
     {
-      title: 'Complete and Dua',
-      description: 'After all 30 juz are completed, the khatma is marked as done. You can then view and recite the final Khatam-ul-Quran Dua.',
+      title: 'Complete and Reflect',
+      description: 'Once all 30 juz are completed, the khatma is marked as done and a completion blessing appears on the board for everyone to see and make duʿā.',
       icon: CheckCircle2,
       color: 'bg-emerald-600 text-white'
     }

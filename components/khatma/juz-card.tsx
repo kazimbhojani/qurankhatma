@@ -12,6 +12,7 @@ interface JuzCardProps {
   record: JuzRecord;
   viewerUid: string | null;
   isOrganizer: boolean;
+  claimLabel?: string;
   onClaim: (juzNumber: number) => void;
   onComplete: (juzNumber: number) => void;
   onUndo: (juzNumber: number) => void;
@@ -19,7 +20,7 @@ interface JuzCardProps {
   onOrganizerRelease: (juzNumber: number) => void;
 }
 
-export function JuzCard({ record, viewerUid, isOrganizer, onClaim, onComplete, onUndo, onRelease, onOrganizerRelease }: JuzCardProps) {
+export function JuzCard({ record, viewerUid, isOrganizer, claimLabel = 'Claim Juz', onClaim, onComplete, onUndo, onRelease, onOrganizerRelease }: JuzCardProps) {
   const info = juzCatalog.find((item) => item.id === record.juzNumber);
   const isMine = Boolean(viewerUid) && record.participantUid === viewerUid;
 
@@ -84,14 +85,14 @@ export function JuzCard({ record, viewerUid, isOrganizer, onClaim, onComplete, o
 
           <div className="flex gap-2">
             {record.state === 'available' && (
-              <Button 
-                tone="primary" 
-                size="sm" 
-                className="w-full text-xs font-bold whitespace-nowrap h-9 shadow-md" 
+              <Button
+                tone="primary"
+                size="sm"
+                className="w-full text-xs font-bold whitespace-nowrap h-9 shadow-md"
                 onClick={() => onClaim(record.juzNumber)}
-                aria-label={`Join Juz ${record.juzNumber}: ${info?.name}`}
+                aria-label={`${claimLabel} ${record.juzNumber}: ${info?.name}`}
               >
-                Join the Juz
+                {claimLabel}
               </Button>
             )}
 

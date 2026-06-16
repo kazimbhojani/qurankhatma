@@ -1,10 +1,9 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
-import { BookOpen, Clock3, History, Sparkles, FolderHeart, Trash2, Loader2, UserCheck, LayoutGrid } from 'lucide-react';
+import { BookOpen, Clock3, History, Sparkles, FolderHeart, Trash2, Loader2, LayoutGrid, Archive, ArchiveRestore } from 'lucide-react';
 import type { CloudKhatma, LocalKhatmaDraft } from '@/lib/types';
 import { splitCloudKhatmas } from '@/lib/domain/khatma';
 import { formatDate } from '@/lib/utils';
@@ -12,17 +11,18 @@ import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { useAuth } from '@/components/providers/auth-provider';
 import { useToast } from '@/components/providers/toast-provider';
-import { DraftStore } from '@/lib/data/draft-store';
-import { deleteCloudKhatma } from '@/lib/repositories/cloud-khatmas';
+import { getFirebaseDb } from '@/lib/firebase/client';
+import { deleteCloudKhatma, setCloudKhatmaStatus } from '@/lib/repositories/cloud-khatmas';
 import { ConfirmModal } from '@/components/ui/confirm-modal';
 
 interface DashboardViewProps {
   localDrafts: LocalKhatmaDraft[];
   cloudKhatmas: CloudKhatma[];
   isOrganizer: boolean;
+  onDeleteLocalDraft: (id: string) => void;
 }
 
-type Tab = 'drafts' | 'active' | 'history';
+type Tab = 'active' | 'history' | 'archived';
 
 function ProgressBar({ completed, total = 30 }: { completed: number; total?: number }) {
   const pct = Math.round((completed / total) * 100);
@@ -33,11 +33,11 @@ function ProgressBar({ completed, total = 30 }: { completed: number; total?: num
         <span>{pct}%</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-strong)]/50 ring-1 ring-inset ring-black/5">
-        <motion.div 
+        <motion.div
           initial={{ width: 0 }}
           animate={{ width: `${pct}%` }}
           transition={{ duration: 0.8, ease: 'easeOut' }}
-          className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--accent-strong)] shadow-[0_0_8px_rgba(15,118,110,0.3)]" 
+          className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--accent-strong)] shadow-[0_0_8px_rgba(15,118,110,0.3)]"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -73,103 +73,131 @@ const container: Variants = {
 
 const item: Variants = {
   hidden: { opacity: 0, y: 20 },
-  show: { 
-    opacity: 1, 
-    y: 0, 
-    transition: { 
-      type: 'spring', 
-      damping: 25, 
-      stiffness: 400 
-    } 
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      type: 'spring',
+      damping: 25,
+      stiffness: 400
+    }
   }
 };
 
-export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: initialCloudKhatmas }: DashboardViewProps) {
+export function DashboardView({ localDrafts, cloudKhatmas, onDeleteLocalDraft }: DashboardViewProps) {
   const { user } = useAuth();
   const { pushToast } = useToast();
-  
-  const [localDrafts, setLocalDrafts] = useState(initialLocalDrafts);
-  const [cloudKhatmas, setCloudKhatmas] = useState(initialCloudKhatmas);
-  
+
   const [activeTab, setActiveTab] = useState<Tab>('active');
-  const [isDeleting, setIsDeleting] = useState<string | null>(null);
-  
+
   const [confirmModal, setConfirmModal] = useState<{
     open: boolean;
     title: string;
     description: string;
+    confirmText: string;
     onConfirm: () => void;
     busy?: boolean;
   }>({
     open: false,
     title: '',
     description: '',
+    confirmText: 'Confirm',
     onConfirm: () => {},
   });
 
+  const closeConfirm = () => setConfirmModal((prev) => ({ ...prev, open: false }));
+
   const split = useMemo(() => splitCloudKhatmas(cloudKhatmas), [cloudKhatmas]);
 
-  const handleDeleteDraft = (e: React.MouseEvent, id: string) => {
+  const requestDeleteDraft = (e: React.MouseEvent, id: string) => {
     e.preventDefault();
     e.stopPropagation();
-    
     setConfirmModal({
       open: true,
       title: 'Delete Draft',
       description: 'Are you sure you want to delete this local draft? This action cannot be undone.',
+      confirmText: 'Delete',
       onConfirm: () => {
-        const store = new DraftStore(window.localStorage);
-        store.deleteDraft(id);
-        setLocalDrafts(prev => prev.filter(d => d.id !== id));
+        onDeleteLocalDraft(id);
         pushToast({ title: 'Draft deleted', tone: 'success' });
-        setConfirmModal(prev => ({ ...prev, open: false }));
-      }
+        closeConfirm();
+      },
     });
   };
 
-  const handleDeleteCloud = (e: React.MouseEvent, id: string) => {
+  const requestArchive = (e: React.MouseEvent, id: string) => {
     e.preventDefault();
     e.stopPropagation();
-    
     setConfirmModal({
       open: true,
-      title: 'Delete Shared Khatma',
-      description: 'Are you sure you want to delete this shared khatma? All community progress will be lost forever.',
+      title: 'Archive Khatma',
+      description: 'This hides the khatma from participants and moves it to the Archived tab. No progress is lost — you can restore it anytime.',
+      confirmText: 'Archive',
+      onConfirm: async () => {
+        const db = getFirebaseDb();
+        if (!db) return;
+        setConfirmModal((prev) => ({ ...prev, busy: true }));
+        try {
+          await setCloudKhatmaStatus(db, id, 'archived');
+          pushToast({ title: 'Khatma archived', tone: 'success' });
+          closeConfirm();
+        } catch (error) {
+          pushToast({ title: error instanceof Error ? error.message : 'Could not archive khatma', tone: 'error' });
+        } finally {
+          setConfirmModal((prev) => ({ ...prev, busy: false }));
+        }
+      },
+    });
+  };
+
+  const restoreKhatma = async (e: React.MouseEvent, khatma: CloudKhatma) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const db = getFirebaseDb();
+    if (!db) return;
+    try {
+      await setCloudKhatmaStatus(db, khatma.id, khatma.completedCount >= 30 ? 'completed' : 'active');
+      pushToast({ title: 'Khatma restored', tone: 'success' });
+    } catch (error) {
+      pushToast({ title: error instanceof Error ? error.message : 'Could not restore khatma', tone: 'error' });
+    }
+  };
+
+  const requestDeleteCloud = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setConfirmModal({
+      open: true,
+      title: 'Delete Permanently',
+      description: 'Are you sure you want to permanently delete this khatma? All community progress will be lost forever.',
+      confirmText: 'Delete Forever',
       onConfirm: async () => {
         if (!user) return;
-        setConfirmModal(prev => ({ ...prev, busy: true }));
+        setConfirmModal((prev) => ({ ...prev, busy: true }));
         try {
           const token = await user.getIdToken();
           await deleteCloudKhatma({ khatmaId: id, token });
-          setCloudKhatmas(prev => prev.filter(k => k.id !== id));
           pushToast({ title: 'Khatma deleted', tone: 'success' });
-          setConfirmModal(prev => ({ ...prev, open: false }));
+          closeConfirm();
         } catch (error) {
-          pushToast({ 
-            title: error instanceof Error ? error.message : 'Failed to delete khatma', 
-            tone: 'error' 
-          });
+          pushToast({ title: error instanceof Error ? error.message : 'Failed to delete khatma', tone: 'error' });
         } finally {
-          setConfirmModal(prev => ({ ...prev, busy: false }));
+          setConfirmModal((prev) => ({ ...prev, busy: false }));
         }
-      }
+      },
     });
   };
-
-  const hasMyClaims = (khatma: CloudKhatma) => {
-    return khatma.juz?.some(j => j.participantUid === user?.uid && j.state === 'claimed');
-  };
-
 
   const tabs: { key: Tab; label: string; count: number }[] = [
     { key: 'active', label: 'Active shared', count: split.active.length },
     { key: 'history', label: 'Completed', count: split.history.length },
+    { key: 'archived', label: 'Archived', count: split.archived.length },
   ];
 
   return (
     <div className="space-y-8 pb-16">
       {/* Stats row */}
-      <motion.section 
+      <motion.section
         variants={container}
         initial="hidden"
         whileInView="show"
@@ -194,8 +222,8 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
           </motion.div>
         ))}
       </motion.section>
-      
-      {/* Local Drafts Section - Moved to top */}
+
+      {/* Local Drafts Section */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="section-title text-[10px] font-bold tracking-[0.2em] uppercase">Local Drafts</div>
@@ -205,9 +233,9 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
             </span>
           )}
         </div>
-        
+
         {localDrafts.length > 0 ? (
-          <motion.div 
+          <motion.div
             variants={container}
             initial="hidden"
             animate="show"
@@ -223,7 +251,7 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
                           <FolderHeart className="h-4 w-4 text-[var(--gold)]" />
                         </div>
                         <button
-                          onClick={(e) => handleDeleteDraft(e, draft.id)}
+                          onClick={(e) => requestDeleteDraft(e, draft.id)}
                           className="rounded-full p-2 text-muted hover:bg-red-50 hover:text-red-500 transition-colors"
                           aria-label={`Delete draft for ${draft.deceasedName}`}
                         >
@@ -306,7 +334,7 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
               {activeTab === 'active' && (
                 <section>
                   {split.active.length > 0 ? (
-                    <motion.div 
+                    <motion.div
                       variants={container}
                       initial="hidden"
                       animate="show"
@@ -321,26 +349,14 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
                                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface-strong)]/50">
                                     <Sparkles className="h-4 w-4 text-[var(--accent)]" />
                                   </div>
-                                  <div className="flex items-center gap-1">
-                                    {hasMyClaims(khatma) && (
-                                      <div className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                                        <UserCheck className="h-3 w-3" />
-                                        <span>My Claims</span>
-                                      </div>
-                                    )}
-                                    <button
-                                      onClick={(e) => handleDeleteCloud(e, khatma.id)}
-                                      disabled={isDeleting === khatma.id}
-                                      className="rounded-full p-2 text-muted hover:bg-red-50 hover:text-red-500 transition-colors disabled:opacity-50"
-                                      aria-label={`Delete shared khatma for ${khatma.deceasedName}`}
-                                    >
-                                      {isDeleting === khatma.id ? (
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                      ) : (
-                                        <Trash2 className="h-4 w-4" />
-                                      )}
-                                    </button>
-                                  </div>
+                                  <button
+                                    onClick={(e) => requestArchive(e, khatma.id)}
+                                    className="rounded-full p-2 text-muted hover:bg-amber-50 hover:text-amber-600 transition-colors"
+                                    aria-label={`Archive shared khatma for ${khatma.deceasedName}`}
+                                    title="Archive"
+                                  >
+                                    <Archive className="h-4 w-4" />
+                                  </button>
                                 </div>
                                 <div className="space-y-1">
                                   <div className="font-[var(--font-heading)] text-lg leading-tight text-[var(--foreground)] group-hover:text-[var(--accent)] transition-colors">{khatma.deceasedName}</div>
@@ -352,10 +368,12 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
                               </div>
                               <div className="mt-3 space-y-3 pt-3 border-t border-[var(--line)]/50">
                                 <ProgressBar completed={khatma.completedCount} />
-                                <div className="flex items-center gap-2 text-[10px] font-medium text-muted">
-                                  <Clock3 className="h-3 w-3" />
-                                  {formatDate(khatma.targetDate)}
-                                </div>
+                                {khatma.targetDate && (
+                                  <div className="flex items-center gap-2 text-[10px] font-medium text-muted">
+                                    <Clock3 className="h-3 w-3" />
+                                    {formatDate(khatma.targetDate)}
+                                  </div>
+                                )}
                               </div>
                             </Panel>
                           </Link>
@@ -376,7 +394,7 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
               {activeTab === 'history' && (
                 <section>
                   {split.history.length > 0 ? (
-                    <motion.div 
+                    <motion.div
                       variants={container}
                       initial="hidden"
                       animate="show"
@@ -394,15 +412,12 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
                                   <div className="flex items-center gap-2">
                                     <div className="section-title text-[9px] font-bold tracking-[0.2em] opacity-60">Completed</div>
                                     <button
-                                      onClick={(e) => handleDeleteCloud(e, khatma.id)}
-                                      disabled={isDeleting === khatma.id}
-                                      className="rounded-full p-2 text-muted hover:bg-red-50 hover:text-red-500 transition-colors disabled:opacity-50"
+                                      onClick={(e) => requestArchive(e, khatma.id)}
+                                      className="rounded-full p-2 text-muted hover:bg-amber-50 hover:text-amber-600 transition-colors"
+                                      aria-label={`Archive khatma for ${khatma.deceasedName}`}
+                                      title="Archive"
                                     >
-                                      {isDeleting === khatma.id ? (
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                      ) : (
-                                        <Trash2 className="h-4 w-4" />
-                                      )}
+                                      <Archive className="h-4 w-4" />
                                     </button>
                                   </div>
                                 </div>
@@ -432,6 +447,66 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
                   )}
                 </section>
               )}
+
+              {activeTab === 'archived' && (
+                <section>
+                  {split.archived.length > 0 ? (
+                    <motion.div
+                      variants={container}
+                      initial="hidden"
+                      animate="show"
+                      className="grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+                    >
+                      {split.archived.map((khatma) => (
+                        <motion.div key={khatma.id} variants={item}>
+                          <Link href={`/khatma?id=${khatma.id}`}>
+                            <Panel className="glass-card group flex h-full flex-col justify-between border-none p-4 ring-1 ring-[var(--line)] shadow-sm transition-all hover:translate-y-[-2px] hover:shadow-md active:scale-[0.99]">
+                              <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface-strong)]/50">
+                                    <Archive className="h-4 w-4 text-muted" />
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={(e) => restoreKhatma(e, khatma)}
+                                      className="rounded-full p-2 text-muted hover:bg-emerald-50 hover:text-emerald-600 transition-colors"
+                                      aria-label={`Restore khatma for ${khatma.deceasedName}`}
+                                      title="Restore"
+                                    >
+                                      <ArchiveRestore className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      onClick={(e) => requestDeleteCloud(e, khatma.id)}
+                                      className="rounded-full p-2 text-muted hover:bg-red-50 hover:text-red-500 transition-colors"
+                                      aria-label={`Permanently delete khatma for ${khatma.deceasedName}`}
+                                      title="Delete permanently"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="space-y-1">
+                                  <div className="font-[var(--font-heading)] text-lg leading-tight text-[var(--foreground)] opacity-70 group-hover:opacity-100 transition-opacity">{khatma.deceasedName}</div>
+                                  <p className="line-clamp-1 text-xs leading-relaxed text-muted">{khatma.description || 'No dedication note yet.'}</p>
+                                </div>
+                              </div>
+                              <div className="mt-3 space-y-3 pt-3 border-t border-[var(--line)]/50">
+                                <ProgressBar completed={khatma.completedCount} />
+                              </div>
+                            </Panel>
+                          </Link>
+                        </motion.div>
+                      ))}
+                    </motion.div>
+                  ) : (
+                    <EmptyState
+                      icon={Archive}
+                      title="Nothing archived"
+                      description="Archived khatmas are hidden from participants but kept safe here. You can restore them anytime."
+                    />
+                  )}
+                </section>
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -439,10 +514,11 @@ export function DashboardView({ localDrafts: initialLocalDrafts, cloudKhatmas: i
 
       <ConfirmModal
         open={confirmModal.open}
-        onClose={() => setConfirmModal(prev => ({ ...prev, open: false }))}
+        onClose={closeConfirm}
         onConfirm={confirmModal.onConfirm}
         title={confirmModal.title}
         description={confirmModal.description}
+        confirmText={confirmModal.confirmText}
         busy={confirmModal.busy}
       />
     </div>

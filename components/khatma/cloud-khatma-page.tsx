@@ -17,7 +17,7 @@ import {
   releaseOwnJuz,
   subscribeToCloudKhatma,
   updateCloudKhatmaMeta,
-  deleteCloudKhatma,
+  setCloudKhatmaStatus,
 } from '@/lib/repositories/cloud-khatmas';
 import type { CloudKhatma, JuzRecord } from '@/lib/types';
 import { DraftStore } from '@/lib/data/draft-store';
@@ -88,22 +88,21 @@ export function CloudKhatmaPage({ id }: { id: string }) {
   const db = getFirebaseDb();
   const isOrganizer = sessionState === 'organizer' && user?.uid === khatma.ownerUid;
 
-  const handleDelete = async () => {
+  const handleArchive = async () => {
     if (!khatma || !user || !isOrganizer) return;
     setShowConfirm(true);
   };
 
-  const performDelete = async () => {
-    if (!khatma || !user || !isOrganizer) return;
+  const performArchive = async () => {
+    if (!khatma || !isOrganizer || !db) return;
     setShowConfirm(false);
     setIsDeleting(true);
     try {
-      const token = await user.getIdToken();
-      await deleteCloudKhatma({ khatmaId: id, token });
-      pushToast({ tone: 'success', title: 'Khatma deleted.' });
+      await setCloudKhatmaStatus(db, id, 'archived');
+      pushToast({ tone: 'success', title: 'Khatma archived. Restore or delete it anytime from your dashboard.' });
       router.push('/dashboard');
     } catch (error) {
-      pushToast({ tone: 'error', title: error instanceof Error ? error.message : 'Could not delete the khatma.' });
+      pushToast({ tone: 'error', title: error instanceof Error ? error.message : 'Could not archive the khatma.' });
       setIsDeleting(false);
     }
   };
@@ -195,7 +194,8 @@ export function CloudKhatmaPage({ id }: { id: string }) {
                   }
                 : undefined
             }
-            onDelete={isOrganizer ? handleDelete : undefined}
+            onDelete={isOrganizer ? handleArchive : undefined}
+            destructiveLabel="Archive Khatma"
             busy={isDeleting}
           />
         </div>
@@ -204,9 +204,10 @@ export function CloudKhatmaPage({ id }: { id: string }) {
       <ConfirmModal
         open={showConfirm}
         onClose={() => setShowConfirm(false)}
-        onConfirm={performDelete}
-        title="Delete Shared Khatma"
-        description="Are you sure you want to delete this shared khatma? All community progress will be lost forever."
+        onConfirm={performArchive}
+        title="Archive Shared Khatma"
+        description="This hides the khatma from participants and moves it to your dashboard's Archived tab, where you can restore it or delete it permanently. No progress is lost."
+        confirmText="Archive"
         busy={isDeleting}
       />
     </>

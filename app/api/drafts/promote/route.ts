@@ -46,7 +46,9 @@ export async function POST(request: NextRequest) {
     const db = getAdminDb();
     const batch = db.batch();
     const khatmaRef = db.collection('khatmas').doc(publicId);
-    batch.set(khatmaRef, promoted.khatma);
+    // create() (not set()) fails if the id already exists, guarding against
+    // accidental overwrites from a retried/duplicate request.
+    batch.create(khatmaRef, promoted.khatma);
     for (const juz of promoted.juz) {
       batch.set(khatmaRef.collection('juz').doc(String(juz.juzNumber)), juz);
     }

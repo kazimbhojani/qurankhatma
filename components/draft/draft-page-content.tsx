@@ -168,6 +168,8 @@ export function DraftPageContent({ id }: { id: string }) {
           onSaveMeta={(payload) => {
             persistDraft({
               ...draft,
+              deceasedName: payload.deceasedName,
+              organizerName: payload.organizerName,
               description: payload.description,
               targetDate: payload.targetDate,
             });

@@ -12,14 +12,14 @@ service cloud.firestore {
       allow read: if request.auth != null;
 
       // Only the owner may edit a khatma directly from the client, and only the
-      // descriptive metadata (everything else is server-managed). Creating and
-      // deleting khatmas is server-only.
+      // descriptive metadata and lifecycle status (counts and ownership stay
+      // server-managed). Creating and deleting khatmas is server-only.
       allow create, delete: if false;
       allow update: if request.auth != null
         && request.auth.uid == resource.data.ownerUid
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['description', 'targetDate', 'updatedAt']);
+             .hasOnly(['deceasedName', 'organizerName', 'description', 'targetDate', 'status', 'updatedAt']);
 
       // Juz parts: read-only for clients. Claim/complete/release/undo all run
       // through the authenticated /api/khatmas/[id]/juz route (Admin SDK).

@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CalendarClock, Share2, Users, WandSparkles, CheckCircle2, Clock3, LayoutGrid, Trash2, Pencil, X } from 'lucide-react';
+import { CalendarClock, Share2, Users, WandSparkles, CheckCircle2, Clock3, LayoutGrid, Trash2, Pencil, X, Sparkles } from 'lucide-react';
 import type { JuzRecord } from '@/lib/types';
 import { summarizeJuzRecords } from '@/lib/domain/khatma';
-import { formatDate } from '@/lib/utils';
+import { formatDate, toInputDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { JuzCard } from '@/components/khatma/juz-card';
@@ -22,13 +22,14 @@ interface KhatmaViewProps {
   shareActionLabel: string;
   shareHint: string;
   busy?: boolean;
+  destructiveLabel?: string;
   onShare: () => void;
   onClaim: (juzNumber: number, name: string) => Promise<void> | void;
   onComplete: (juzNumber: number) => Promise<void> | void;
   onUndo: (juzNumber: number) => Promise<void> | void;
   onRelease: (juzNumber: number) => Promise<void> | void;
   onOrganizerRelease: (juzNumber: number) => Promise<void> | void;
-  onSaveMeta?: (payload: { description: string; targetDate: string | null }) => Promise<void> | void;
+  onSaveMeta?: (payload: { deceasedName: string; organizerName: string; description: string; targetDate: string | null }) => Promise<void> | void;
   onDelete?: () => void;
 }
 
@@ -50,10 +51,21 @@ export function KhatmaView(props: KhatmaViewProps) {
   const [claimingJuz, setClaimingJuz] = useState<number | null>(null);
   const [participantName, setParticipantName] = useState('');
   const [isEditingMeta, setIsEditingMeta] = useState(false);
+  const [tempDeceasedName, setTempDeceasedName] = useState(props.title);
+  const [tempOrganizerName, setTempOrganizerName] = useState(props.ownerLabel);
   const [tempDescription, setTempDescription] = useState(props.description);
-  const [tempTargetDate, setTempTargetDate] = useState(props.targetDate ?? '');
+  const [tempTargetDate, setTempTargetDate] = useState(toInputDate(props.targetDate));
 
   const today = new Date().toISOString().split('T')[0];
+  const isComplete = summary.completionRatio === 100;
+
+  const openMetaEditor = () => {
+    setTempDeceasedName(props.title);
+    setTempOrganizerName(props.ownerLabel);
+    setTempDescription(props.description);
+    setTempTargetDate(toInputDate(props.targetDate));
+    setIsEditingMeta(true);
+  };
 
   const handleClaimSubmit = () => {
     if (claimingJuz !== null && participantName.trim()) {
@@ -65,7 +77,12 @@ export function KhatmaView(props: KhatmaViewProps) {
 
   const handleSaveMeta = async () => {
     if (props.onSaveMeta) {
+      if (!tempDeceasedName.trim() || !tempOrganizerName.trim()) {
+        return;
+      }
       await props.onSaveMeta({
+        deceasedName: tempDeceasedName.trim(),
+        organizerName: tempOrganizerName.trim(),
         description: tempDescription,
         targetDate: tempTargetDate || null,
       });
@@ -75,6 +92,23 @@ export function KhatmaView(props: KhatmaViewProps) {
 
   return (
     <div className="space-y-12 pb-20">
+      {isComplete && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          <Panel className="glass-card flex flex-col items-center gap-3 border-none bg-gradient-to-br from-emerald-50 to-[var(--accent-soft)] px-6 py-8 text-center ring-1 ring-emerald-200/60">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-900/20">
+              <Sparkles className="h-7 w-7" />
+            </div>
+            <h2 className="font-[var(--font-heading)] text-3xl text-[var(--foreground)]">Khatma complete — all 30 Juz finished</h2>
+            <p className="max-w-md text-sm leading-relaxed text-muted">
+              May this recitation be accepted and its reward reach {props.title}. Please take a moment to make duʿā.
+            </p>
+          </Panel>
+        </motion.div>
+      )}
       <section className="grid gap-8 lg:grid-cols-[1fr_380px]">
         <motion.div
           initial={{ opacity: 0, x: -20 }}
@@ -95,12 +129,8 @@ export function KhatmaView(props: KhatmaViewProps) {
               {props.description}
             </p>
             {props.isOrganizer && props.onSaveMeta && (
-              <button 
-                onClick={() => {
-                  setTempDescription(props.description);
-                  setTempTargetDate(props.targetDate ?? '');
-                  setIsEditingMeta(true);
-                }}
+              <button
+                onClick={openMetaEditor}
                 className="absolute -right-8 top-0 p-2 text-muted/40 hover:text-[var(--accent)] transition-colors"
                 title="Edit details"
               >
@@ -113,9 +143,7 @@ export function KhatmaView(props: KhatmaViewProps) {
               className={`flex items-center gap-2 rounded-2xl border border-[var(--line)] bg-white/50 px-5 py-2.5 backdrop-blur-sm shadow-sm transition-all ${props.isOrganizer ? 'cursor-pointer hover:shadow-md hover:border-[var(--accent)]' : ''}`}
               onClick={() => {
                 if (props.isOrganizer && props.onSaveMeta) {
-                  setTempDescription(props.description);
-                  setTempTargetDate(props.targetDate ?? '');
-                  setIsEditingMeta(true);
+                  openMetaEditor();
                 }
               }}
             >
@@ -180,7 +208,7 @@ export function KhatmaView(props: KhatmaViewProps) {
                 disabled={props.busy}
               >
                 <Trash2 size={16} className="mr-2" />
-                {props.mode === 'local' ? 'Delete Draft' : 'Delete Khatma'}
+                {props.destructiveLabel ?? (props.mode === 'local' ? 'Delete Draft' : 'Delete Khatma')}
               </Button>
             )}
           </Panel>
@@ -230,7 +258,15 @@ export function KhatmaView(props: KhatmaViewProps) {
                   record={record as any}
                   viewerUid={props.viewerUid}
                   isOrganizer={props.isOrganizer}
-                  onClaim={(juzNumber) => setClaimingJuz(juzNumber)}
+                  claimLabel={props.mode === 'local' ? 'Mark as Read' : 'Claim Juz'}
+                  onClaim={(juzNumber) => {
+                    if (props.mode === 'local') {
+                      // A private draft has a single owner — skip the name prompt.
+                      void props.onClaim(juzNumber, props.ownerLabel);
+                    } else {
+                      setClaimingJuz(juzNumber);
+                    }
+                  }}
                   onComplete={props.onComplete}
                   onUndo={props.onUndo}
                   onRelease={props.onRelease}
@@ -320,6 +356,26 @@ export function KhatmaView(props: KhatmaViewProps) {
               </div>
               <div className="p-8">
                 <div className="space-y-6">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-widest text-muted/60 px-1">Name of the Deceased</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Abdullah bin Ahmed"
+                      value={tempDeceasedName}
+                      onChange={(e) => setTempDeceasedName(e.target.value)}
+                      className="focus-ring w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-6 py-4 text-base outline-none transition-all focus:bg-white"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase tracking-widest text-muted/60 px-1">Organizer Name</label>
+                    <input
+                      type="text"
+                      placeholder="Public organizer name"
+                      value={tempOrganizerName}
+                      onChange={(e) => setTempOrganizerName(e.target.value)}
+                      className="focus-ring w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-6 py-4 text-base outline-none transition-all focus:bg-white"
+                    />
+                  </div>
                   <div className="space-y-2">
                     <label className="text-xs font-bold uppercase tracking-widest text-muted/60 px-1">Description</label>
                     <textarea

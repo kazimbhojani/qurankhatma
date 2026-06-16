@@ -53,13 +53,15 @@ export function buildCloudKhatmaFromDraft({
 export function splitCloudKhatmas(items: CloudKhatma[]) {
   return items.reduce(
     (acc, item) => {
-      if (item.status === 'active') {
+      if (item.status === 'archived') {
+        acc.archived.push(item);
+      } else if (item.status === 'active') {
         acc.active.push(item);
       } else {
         acc.history.push(item);
       }
       return acc;
     },
-    { active: [] as CloudKhatma[], history: [] as CloudKhatma[] },
+    { active: [] as CloudKhatma[], history: [] as CloudKhatma[], archived: [] as CloudKhatma[] },
   );
 }

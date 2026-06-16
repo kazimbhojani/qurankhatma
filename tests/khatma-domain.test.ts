@@ -96,9 +96,26 @@ const items: CloudKhatma[] = [
     claimedCount: 0,
     completedCount: 30,
   },
+  {
+    id: '3',
+    slug: 'three',
+    mode: 'cloud',
+    ownerUid: 'u1',
+    ownerDisplayName: 'Owner',
+    deceasedName: 'Three',
+    organizerName: 'Owner',
+    description: '',
+    targetDate: null,
+    status: 'archived',
+    createdAt: '2026-03-19T00:00:00.000Z',
+    updatedAt: '2026-03-19T00:00:00.000Z',
+    claimedCount: 1,
+    completedCount: 3,
+  },
 ];
 
 assert.deepEqual(splitCloudKhatmas(items), {
   active: [items[0]],
   history: [items[1]],
+  archived: [items[2]],
 });

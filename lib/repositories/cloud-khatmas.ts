@@ -9,7 +9,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
-import type { CloudKhatma, JuzRecord, LocalKhatmaDraft } from '../types';
+import type { CloudKhatma, JuzRecord, KhatmaStatus, LocalKhatmaDraft } from '../types';
 
 function khatmaCollection(db: Firestore) {
   return collection(db, 'khatmas');
@@ -63,9 +63,20 @@ export function subscribeToOrganizerKhatmas(db: Firestore, uid: string, callback
   );
 }
 
-export async function updateCloudKhatmaMeta(db: Firestore, khatmaId: string, payload: Pick<CloudKhatma, 'description' | 'targetDate'>) {
+export async function updateCloudKhatmaMeta(
+  db: Firestore,
+  khatmaId: string,
+  payload: Partial<Pick<CloudKhatma, 'deceasedName' | 'organizerName' | 'description' | 'targetDate'>>,
+) {
   await updateDoc(doc(db, 'khatmas', khatmaId), {
     ...payload,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function setCloudKhatmaStatus(db: Firestore, khatmaId: string, status: KhatmaStatus) {
+  await updateDoc(doc(db, 'khatmas', khatmaId), {
+    status,
     updatedAt: new Date().toISOString(),
   });
 }
