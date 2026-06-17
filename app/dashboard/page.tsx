@@ -4,14 +4,14 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { DraftStore } from '@/lib/data/draft-store';
-import type { CloudKhatma, LocalKhatmaDraft } from '@/lib/types';
+import type { CloudKhatma, LocalKhatmaDraft, ParticipatedKhatma } from '@/lib/types';
 import { DashboardView } from '@/components/dashboard/dashboard-view';
 import { Panel } from '@/components/ui/panel';
 import { SiteHeader } from '@/components/ui/site-header';
 import { SiteFooter } from '@/components/ui/site-footer';
 import { useAuth } from '@/components/providers/auth-provider';
 import { getFirebaseDb } from '@/lib/firebase/client';
-import { subscribeToOrganizerKhatmas } from '@/lib/repositories/cloud-khatmas';
+import { getParticipantKhatmas, subscribeToOrganizerKhatmas } from '@/lib/repositories/cloud-khatmas';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -19,6 +19,7 @@ export default function DashboardPage() {
   const [store, setStore] = useState<DraftStore | null>(null);
   const [localDrafts, setLocalDrafts] = useState<LocalKhatmaDraft[]>([]);
   const [cloudKhatmas, setCloudKhatmas] = useState<CloudKhatma[]>([]);
+  const [joinedKhatmas, setJoinedKhatmas] = useState<ParticipatedKhatma[]>([]);
 
   useEffect(() => {
     const nextStore = new DraftStore(window.localStorage);
@@ -35,6 +36,27 @@ export default function DashboardPage() {
 
     return subscribeToOrganizerKhatmas(db, user.uid, setCloudKhatmas);
   }, [sessionState, user]);
+
+  // Khatmas this user has joined (claimed a juz in) but does not own — works for
+  // any signed-in session, including anonymous participants.
+  useEffect(() => {
+    const db = getFirebaseDb();
+    if (!db || !user) {
+      setJoinedKhatmas([]);
+      return;
+    }
+    let cancelled = false;
+    getParticipantKhatmas(db, user.uid)
+      .then((items) => {
+        if (!cancelled) setJoinedKhatmas(items);
+      })
+      .catch(() => {
+        if (!cancelled) setJoinedKhatmas([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const isOrganizer = sessionState === 'organizer';
   const displayName = user?.displayName || user?.email || 'Guest';
@@ -89,6 +111,7 @@ export default function DashboardPage() {
           <DashboardView
             localDrafts={localDrafts}
             cloudKhatmas={cloudKhatmas}
+            joinedKhatmas={joinedKhatmas}
             isOrganizer={isOrganizer}
             onDeleteLocalDraft={handleDeleteLocalDraft}
           />

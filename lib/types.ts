@@ -47,6 +47,12 @@ export interface KhatmaSummary {
   completionRatio: number;
 }
 
+export interface ParticipatedKhatma {
+  khatma: CloudKhatma;
+  myClaimedCount: number;
+  myCompletedCount: number;
+}
+
 export interface PromoteDraftInput {
   draft: LocalKhatmaDraft;
   publicId: string;

@@ -45,3 +45,26 @@ export function initials(value: string) {
     .map((part) => part.charAt(0).toUpperCase())
     .join('');
 }
+
+// A claim older than this is surfaced as "stale" so organizers can release it.
+export const STALE_CLAIM_DAYS = 14;
+
+export function timeAgo(value: string | null | undefined) {
+  if (!value) return '';
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return '';
+  const mins = Math.floor((Date.now() - then) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+export function isStaleClaim(claimedAt: string | null | undefined) {
+  if (!claimedAt) return false;
+  const then = new Date(claimedAt).getTime();
+  if (Number.isNaN(then)) return false;
+  return Date.now() - then > STALE_CLAIM_DAYS * 24 * 60 * 60 * 1000;
+}

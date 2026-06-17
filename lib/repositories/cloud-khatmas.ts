@@ -1,7 +1,10 @@
 import type { User } from 'firebase/auth';
 import {
   collection,
+  collectionGroup,
   doc,
+  getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -9,7 +12,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
-import type { CloudKhatma, JuzRecord, KhatmaStatus, LocalKhatmaDraft } from '../types';
+import type { CloudKhatma, JuzRecord, KhatmaStatus, LocalKhatmaDraft, ParticipatedKhatma } from '../types';
 
 function khatmaCollection(db: Firestore) {
   return collection(db, 'khatmas');
@@ -52,6 +55,45 @@ export function subscribeToCloudKhatma(db: Firestore, khatmaId: string, callback
     unsubKhatma();
     unsubJuz();
   };
+}
+
+/**
+ * Khatmas the user has participated in (claimed/completed a juz) but does not
+ * own. Uses a collection-group query across every khatma's `juz` subcollection,
+ * then loads the parent khatma docs. One-shot read (not realtime).
+ */
+export async function getParticipantKhatmas(db: Firestore, uid: string): Promise<ParticipatedKhatma[]> {
+  const juzSnapshot = await getDocs(query(collectionGroup(db, 'juz'), where('participantUid', '==', uid)));
+
+  const counts = new Map<string, { claimed: number; completed: number }>();
+  juzSnapshot.forEach((juzDoc) => {
+    const khatmaRef = juzDoc.ref.parent.parent;
+    if (!khatmaRef) return;
+    const record = juzDoc.data() as JuzRecord;
+    const entry = counts.get(khatmaRef.id) ?? { claimed: 0, completed: 0 };
+    if (record.state === 'completed') {
+      entry.completed += 1;
+    } else if (record.state === 'claimed') {
+      entry.claimed += 1;
+    }
+    counts.set(khatmaRef.id, entry);
+  });
+
+  const ids = Array.from(counts.keys());
+  const snapshots = await Promise.all(ids.map((id) => getDoc(doc(db, 'khatmas', id))));
+
+  const results: ParticipatedKhatma[] = [];
+  snapshots.forEach((snapshot, index) => {
+    if (!snapshot.exists()) return;
+    const khatma = snapshot.data() as CloudKhatma;
+    // Khatmas the user organizes already appear under their own dashboard tabs.
+    if (khatma.ownerUid === uid) return;
+    const entry = counts.get(ids[index])!;
+    results.push({ khatma, myClaimedCount: entry.claimed, myCompletedCount: entry.completed });
+  });
+
+  results.sort((a, b) => (a.khatma.updatedAt < b.khatma.updatedAt ? 1 : -1));
+  return results;
 }
 
 export function subscribeToOrganizerKhatmas(db: Firestore, uid: string, callback: (items: CloudKhatma[]) => void) {

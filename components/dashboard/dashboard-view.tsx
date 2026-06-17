@@ -3,8 +3,8 @@
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
-import { BookOpen, Clock3, History, Sparkles, FolderHeart, Trash2, Loader2, LayoutGrid, Archive, ArchiveRestore } from 'lucide-react';
-import type { CloudKhatma, LocalKhatmaDraft } from '@/lib/types';
+import { BookOpen, Clock3, History, Sparkles, FolderHeart, Trash2, LayoutGrid, Archive, ArchiveRestore, Users } from 'lucide-react';
+import type { CloudKhatma, LocalKhatmaDraft, ParticipatedKhatma } from '@/lib/types';
 import { splitCloudKhatmas } from '@/lib/domain/khatma';
 import { formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ import { ConfirmModal } from '@/components/ui/confirm-modal';
 interface DashboardViewProps {
   localDrafts: LocalKhatmaDraft[];
   cloudKhatmas: CloudKhatma[];
+  joinedKhatmas: ParticipatedKhatma[];
   isOrganizer: boolean;
   onDeleteLocalDraft: (id: string) => void;
 }
@@ -84,7 +85,7 @@ const item: Variants = {
   }
 };
 
-export function DashboardView({ localDrafts, cloudKhatmas, onDeleteLocalDraft }: DashboardViewProps) {
+export function DashboardView({ localDrafts, cloudKhatmas, joinedKhatmas, onDeleteLocalDraft }: DashboardViewProps) {
   const { user } = useAuth();
   const { pushToast } = useToast();
 
@@ -287,6 +288,53 @@ export function DashboardView({ localDrafts, cloudKhatmas, onDeleteLocalDraft }:
           </Panel>
         )}
       </section>
+
+      {/* Khatmas you've joined (participant view) */}
+      {joinedKhatmas.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="section-title text-[10px] font-bold tracking-[0.2em] uppercase">Khatmas You&apos;ve Joined</div>
+            <span className="text-[10px] font-bold bg-[var(--accent-soft)] text-[var(--accent-strong)] px-2 py-0.5 rounded-full">
+              {joinedKhatmas.length}
+            </span>
+          </div>
+          <motion.div
+            variants={container}
+            initial="hidden"
+            animate="show"
+            className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+          >
+            {joinedKhatmas.map(({ khatma, myClaimedCount, myCompletedCount }) => (
+              <motion.div key={khatma.id} variants={item}>
+                <Link href={`/khatma?id=${khatma.id}`}>
+                  <Panel className="glass-card group flex h-full flex-col justify-between border-none p-4 ring-1 ring-[var(--line)] shadow-sm transition-all hover:translate-y-[-2px] hover:shadow-md active:scale-[0.99]">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface-strong)]/50">
+                          <Users className="h-4 w-4 text-[var(--accent)]" />
+                        </div>
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 ring-1 ring-emerald-200">
+                          {myCompletedCount} done · {myClaimedCount} active
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="font-[var(--font-heading)] text-lg leading-tight text-[var(--foreground)] group-hover:text-[var(--accent)] transition-colors">{khatma.deceasedName}</div>
+                        {khatma.organizerName && (
+                          <p className="text-[10px] font-medium text-muted">by {khatma.organizerName}</p>
+                        )}
+                        <p className="line-clamp-1 text-xs leading-relaxed text-muted">{khatma.description || 'No dedication note yet.'}</p>
+                      </div>
+                    </div>
+                    <div className="mt-3 space-y-3 pt-3 border-t border-[var(--line)]/50">
+                      <ProgressBar completed={khatma.completedCount} />
+                    </div>
+                  </Panel>
+                </Link>
+              </motion.div>
+            ))}
+          </motion.div>
+        </section>
+      )}
 
       <div className="space-y-6">
         {/* Tabs */}

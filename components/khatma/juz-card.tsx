@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { BookOpen, CheckCircle2, LockKeyhole, RotateCcw, UserRound, Sparkles } from 'lucide-react';
 import type { JuzRecord } from '@/lib/types';
-import { initials } from '@/lib/utils';
+import { initials, isStaleClaim, timeAgo } from '@/lib/utils';
 import { juzCatalog } from '@/lib/constants/quran';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
@@ -23,6 +23,7 @@ interface JuzCardProps {
 export function JuzCard({ record, viewerUid, isOrganizer, claimLabel = 'Claim Juz', onClaim, onComplete, onUndo, onRelease, onOrganizerRelease }: JuzCardProps) {
   const info = juzCatalog.find((item) => item.id === record.juzNumber);
   const isMine = Boolean(viewerUid) && record.participantUid === viewerUid;
+  const stale = record.state === 'claimed' && isStaleClaim(record.claimedAt);
 
   const stateStyles = {
     available: 'bg-white/60 ring-1 ring-black/5',
@@ -77,9 +78,16 @@ export function JuzCard({ record, viewerUid, isOrganizer, claimLabel = 'Claim Ju
 
         <div className="space-y-3">
           {record.participantName && (
-            <div className="flex items-center gap-1.5 overflow-hidden border-t border-black/5 pt-2">
-              <UserRound className="h-3 w-3 shrink-0 text-[var(--gold)]" />
-              <span className="truncate text-[11px] font-bold text-[var(--foreground)]">{record.participantName}</span>
+            <div className="flex items-center justify-between gap-1.5 overflow-hidden border-t border-black/5 pt-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <UserRound className="h-3 w-3 shrink-0 text-[var(--gold)]" />
+                <span className="truncate text-[11px] font-bold text-[var(--foreground)]">{record.participantName}</span>
+              </div>
+              {record.state === 'claimed' && record.claimedAt && (
+                <span className={`shrink-0 text-[9px] font-semibold whitespace-nowrap ${stale ? 'text-amber-700' : 'text-muted/60'}`}>
+                  {stale ? 'stale · ' : ''}{timeAgo(record.claimedAt)}
+                </span>
+              )}
             </div>
           )}
 

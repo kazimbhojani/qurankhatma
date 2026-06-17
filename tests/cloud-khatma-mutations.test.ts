@@ -4,6 +4,7 @@ import {
   applyCompletionToJuz,
   applyReleaseToJuz,
   summarizeCloudMutation,
+  MAX_ACTIVE_CLAIMS_PER_USER,
 } from '../lib/domain/cloud-khatma-mutations';
 import type { JuzRecord } from '../lib/types';
 
@@ -75,3 +76,43 @@ assert.throws(() => {
     now: '2026-03-19T22:10:00.000Z',
   });
 }, /Only the person who claimed this juz can complete it/i);
+
+// A participant at the active-claim cap cannot claim another juz.
+const cappedJuz: JuzRecord[] = Array.from({ length: 30 }, (_, index) => {
+  const juzNumber = index + 1;
+  if (juzNumber <= MAX_ACTIVE_CLAIMS_PER_USER) {
+    return {
+      juzNumber,
+      state: 'claimed',
+      participantUid: 'greedy',
+      participantName: 'Greedy',
+      claimedAt: '2026-03-19T20:00:00.000Z',
+    } as JuzRecord;
+  }
+  return { juzNumber, state: 'available' } as JuzRecord;
+});
+
+assert.throws(() => {
+  applyClaimToJuz(cappedJuz, {
+    juzNumber: MAX_ACTIVE_CLAIMS_PER_USER + 1,
+    participantUid: 'greedy',
+    participantName: 'Greedy',
+    now: '2026-03-19T22:10:00.000Z',
+  });
+}, /up to 5 juz at once/i);
+
+// Completed juz do not count against the cap, so a prolific reader can continue.
+const withCompletions: JuzRecord[] = cappedJuz.map((record) =>
+  record.participantUid === 'greedy'
+    ? ({ ...record, state: 'completed', completedAt: '2026-03-19T21:00:00.000Z' } as JuzRecord)
+    : record,
+);
+assert.equal(
+  applyClaimToJuz(withCompletions, {
+    juzNumber: MAX_ACTIVE_CLAIMS_PER_USER + 1,
+    participantUid: 'greedy',
+    participantName: 'Greedy',
+    now: '2026-03-19T22:10:00.000Z',
+  }).updatedRecord.state,
+  'claimed',
+);

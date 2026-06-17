@@ -121,6 +121,7 @@ export function CloudKhatmaPage({ id }: { id: string }) {
             juz={juz}
             viewerUid={user?.uid ?? null}
             isOrganizer={isOrganizer}
+            isAnonymous={sessionState === 'guest-anonymous'}
             shareActionLabel="Copy public link"
             shareHint="Anyone with this link can open the board, claim an available juz, and see live updates."
             onShare={() => {
@@ -181,6 +182,22 @@ export function CloudKhatmaPage({ id }: { id: string }) {
                 pushToast({ tone: 'error', title: error instanceof Error ? error.message : 'Could not release that claim.' });
               }
             }}
+            onReleaseStale={
+              isOrganizer
+                ? async (juzNumbers) => {
+                    if (!user) return;
+                    try {
+                      const token = await user.getIdToken();
+                      for (const juzNumber of juzNumbers) {
+                        await releaseClaimAsOrganizer({ khatmaId: khatma.id, juzNumber, token });
+                      }
+                      pushToast({ tone: 'success', title: `Released ${juzNumbers.length} stale claim${juzNumbers.length > 1 ? 's' : ''}.` });
+                    } catch (error) {
+                      pushToast({ tone: 'error', title: error instanceof Error ? error.message : 'Could not release the stale claims.' });
+                    }
+                  }
+                : undefined
+            }
             onSaveMeta={
               isOrganizer
                 ? async (payload) => {

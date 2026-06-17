@@ -28,6 +28,11 @@ export interface CloudMutationSummary {
   status: KhatmaStatus;
 }
 
+// Cap on how many juz a single participant may actively hold (claimed but not
+// completed) in one khatma. Prevents a single (often anonymous) user from
+// claiming the whole board and stalling it, and nudges people to finish.
+export const MAX_ACTIVE_CLAIMS_PER_USER = 5;
+
 function getRecord(juz: JuzRecord[], juzNumber: number) {
   const record = juz.find((item) => item.juzNumber === juzNumber);
   if (!record) {
@@ -40,10 +45,23 @@ function replaceRecord(juz: JuzRecord[], updatedRecord: JuzRecord) {
   return juz.map((item) => (item.juzNumber === updatedRecord.juzNumber ? updatedRecord : item));
 }
 
-export function applyClaimToJuz(juz: JuzRecord[], input: ClaimInput): JuzMutationResult {
+export function applyClaimToJuz(
+  juz: JuzRecord[],
+  input: ClaimInput,
+  maxActiveClaims: number = MAX_ACTIVE_CLAIMS_PER_USER,
+): JuzMutationResult {
   const record = getRecord(juz, input.juzNumber);
   if (record.state !== 'available') {
     throw new Error('This juz has already been claimed.');
+  }
+
+  const activeClaims = juz.filter(
+    (item) => item.state === 'claimed' && item.participantUid === input.participantUid,
+  ).length;
+  if (activeClaims >= maxActiveClaims) {
+    throw new Error(
+      `You can hold up to ${maxActiveClaims} juz at once. Please complete or release one before claiming another.`,
+    );
   }
 
   const updatedRecord: JuzRecord = {

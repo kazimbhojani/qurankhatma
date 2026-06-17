@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CalendarClock, Share2, Users, WandSparkles, CheckCircle2, Clock3, LayoutGrid, Trash2, Pencil, X, Sparkles } from 'lucide-react';
 import type { JuzRecord } from '@/lib/types';
 import { summarizeJuzRecords } from '@/lib/domain/khatma';
-import { formatDate, toInputDate } from '@/lib/utils';
+import { formatDate, toInputDate, isStaleClaim } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { JuzCard } from '@/components/khatma/juz-card';
@@ -23,7 +23,9 @@ interface KhatmaViewProps {
   shareHint: string;
   busy?: boolean;
   destructiveLabel?: string;
+  isAnonymous?: boolean;
   onShare: () => void;
+  onReleaseStale?: (juzNumbers: number[]) => Promise<void> | void;
   onClaim: (juzNumber: number, name: string) => Promise<void> | void;
   onComplete: (juzNumber: number) => Promise<void> | void;
   onUndo: (juzNumber: number) => Promise<void> | void;
@@ -56,8 +58,24 @@ export function KhatmaView(props: KhatmaViewProps) {
   const [tempDescription, setTempDescription] = useState(props.description);
   const [tempTargetDate, setTempTargetDate] = useState(toInputDate(props.targetDate));
 
+  const [isReleasingStale, setIsReleasingStale] = useState(false);
+
   const today = new Date().toISOString().split('T')[0];
   const isComplete = summary.completionRatio === 100;
+  const staleClaims = useMemo(
+    () => props.juz.filter((record) => record.state === 'claimed' && isStaleClaim(record.claimedAt)),
+    [props.juz],
+  );
+
+  const handleReleaseStale = async () => {
+    if (!props.onReleaseStale || staleClaims.length === 0) return;
+    setIsReleasingStale(true);
+    try {
+      await props.onReleaseStale(staleClaims.map((record) => record.juzNumber));
+    } finally {
+      setIsReleasingStale(false);
+    }
+  };
 
   const openMetaEditor = () => {
     setTempDeceasedName(props.title);
@@ -223,6 +241,16 @@ export function KhatmaView(props: KhatmaViewProps) {
               <h2 className="section-title text-sm tracking-[0.15em] mb-0">Participation Board</h2>
             </div>
             <p className="text-muted text-sm">Select a juz part to contribute to this khatma.</p>
+            {props.isOrganizer && props.onReleaseStale && staleClaims.length > 0 && (
+              <button
+                onClick={handleReleaseStale}
+                disabled={isReleasingStale}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100 disabled:opacity-60"
+              >
+                <Clock3 className="h-3.5 w-3.5" />
+                {isReleasingStale ? 'Releasing…' : `Release ${staleClaims.length} stale claim${staleClaims.length > 1 ? 's' : ''}`}
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-6 rounded-2xl bg-[var(--surface)] px-6 py-3 ring-1 ring-[var(--line)] shadow-sm">
             <div className="flex items-center gap-2">
@@ -322,6 +350,11 @@ export function KhatmaView(props: KhatmaViewProps) {
                       Claim Part
                     </Button>
                   </div>
+                  {props.isAnonymous && (
+                    <p className="text-center text-[11px] leading-relaxed text-muted/70">
+                      Tip: sign in to keep access to your claimed juz if you switch devices or clear your browser.
+                    </p>
+                  )}
                 </div>
               </div>
             </motion.div>

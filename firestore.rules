@@ -29,6 +29,14 @@ service cloud.firestore {
       }
     }
 
+    // Collection-group reads of juz (used by the "khatmas I've joined" view,
+    // which queries every juz subcollection by participantUid). Writes still go
+    // through the Admin-SDK server routes and are denied to clients here.
+    match /{path=**}/juz/{juzId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
     // User profile docs are written server-side during draft promotion.
     // A user may read only their own profile; clients never write directly.
     match /users/{userId} {
